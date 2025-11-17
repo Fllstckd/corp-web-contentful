@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Superbank Homepage - Data dari Strapi</title>
+    <title>Superbank Homepage - Data dari Contentful</title>
     
     <script src="https://cdn.tailwindcss.com"></script>
-    
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <script src="https://unpkg.com/contentful@latest/dist/contentful.browser.min.js"></script>
+    
     <script>
         tailwind.config = {
             theme: {
@@ -37,9 +38,15 @@
                     <span class="text-xs text-gray-500 -mt-1" style="color: #afee00;">Bagian dari Grab</span>
                 </a>
 
-                <ul id="navbar-links" class="hidden md:flex items-center gap-6">
-                    <li><a href="#" class="text-sm font-medium" style="color: #afee00;">Memuat...</a></li>
-                </ul>
+                <ul class="hidden md:flex items-center gap-6">
+    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Tentang Kami</a></li>
+    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Produk</a></li>
+    <li><a href="promo.html" class="text-sm font-medium hover:text-brand-lime">Promo</a></li>
+    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Mitra</a></li>
+    <li><a href="index.html" class="text-sm font-medium hover:text-brand-lime">Blog & Berita</a></li>
+    <li><a href="career.html" class="text-sm font-medium hover:text-brand-lime">Career</a></li>
+    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Bantuan</a></li>
+</ul>
             </div>
             
             <div class="flex items-center gap-4">
@@ -81,7 +88,7 @@
                 </h2>
                 
                 <div id="article-container" class="grid md:grid-cols-3 gap-8 mt-12">
-                    <p class="text-gray-600 col-span-3 text-center">Memuat artikel dari Strapi...</p>
+                    <p class="text-gray-600 col-span-3 text-center">Memuat artikel dari Contentful...</p>
                 </div>
             </div>
         </section>
@@ -116,55 +123,66 @@
     </script>
 
     <script>
-        // URL backend Strapi LIVE Anda
-        const STRAPI_URL = "https://renowned-badge-128dcd2aa1.strapiapp.com";
-        // const STRAPI_URL = "http://localhost:1337";
+        // --- DITAMBAHKAN: Konfigurasi Contentful ---
+        // Ganti dengan kredensial Anda dari Contentful
+        const CONTENTFUL_SPACE_ID = 'lter5v9xmjxs';
+        const CONTENTFUL_ENVIRONMENT = 'master'; // Biasanya 'master'
+        const CONTENTFUL_ACCESS_TOKEN = 'rCgnOI6-4uKMoeV1NJlLqC-A_XGA3M-i5syWiX96_3Q';
+
+        // Inisialisasi Klien Contentful
+        const contentfulClient = contentful.createClient({
+            space: CONTENTFUL_SPACE_ID,
+            environment: CONTENTFUL_ENVIRONMENT,
+            accessToken: CONTENTFUL_ACCESS_TOKEN
+        });
+        // --- Batas Konfigurasi ---
+
+
         /**
-         * FUNGSI BARU getStrapiMedia
-         * Disederhanakan untuk menangani struktur data Anda yang 'flattened'.
+         * FUNGSI BARU: getContentfulMedia
+         * Helper untuk mendapatkan URL gambar dari Asset Contentful.
          */
-        function getStrapiMedia(media) {
-            // 'media' adalah objek 'cover' itu sendiri
-            if (!media || !media.url) {
+        function getContentfulMedia(asset) {
+            // Cek jika asset, fields, file, dan url ada
+            if (!asset || !asset.fields || !asset.fields.file || !asset.fields.file.url) {
                 return "https://placehold.co/400x250/e2e8f0/cccccc?text=No+Image";
             }
             
-            // Ambil 'url' langsung dari objek media
-            const { url } = media; 
-            
-            return url.startsWith('/') ? `${STRAPI_URL}${url}` : url;
+            // URL Contentful terkadang tidak menyertakan "https:"
+            const url = asset.fields.file.url;
+            return url.startsWith('//') ? `https:${url}` : url;
         }
 
+
         /**
-         * FUNGSI BARU fetchAndDisplayArticles
-         * Disederhanakan untuk menangani struktur data Anda yang 'flattened'.
+         * FUNGSI DIMODIFIKASI: fetchAndDisplayArticles
+         * Mengambil data artikel dari Contentful.
          */
         async function fetchAndDisplayArticles() {
             const container = document.getElementById("article-container");
 
             try {
-                // Panggilan API tetap sama
-                const response = await fetch(`${STRAPI_URL}/api/articles?populate=cover`);
+                // Menggunakan SDK Contentful untuk mengambil data
+                const response = await contentfulClient.getEntries({
+                    content_type: 'article', // <-- Ganti 'article' dengan ID Content Type Anda
+                    include: 1 // <-- Mirip 'populate', untuk mengambil data 'cover'
+                });
                 
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                
-                const responseData = await response.json();
-                const articles = responseData.data; // articles adalah array [ {id: ..., title: ...}, ... ]
+                const articles = response.items; // <-- Data ada di .items
 
-                container.innerHTML = ""; 
+                container.innerHTML = ""; // Kosongkan "Memuat..."
 
-                // Loop setiap artikel dan buat HTML-nya
-                articles.forEach(article => {
-                    // MENGHAPUS 'const attrs = article.attributes;'
+                // Loop setiap artikel
+                articles.forEach(item => {
+                    // Semua data Anda ada di dalam properti .fields
+                    const article = item.fields; 
                     
                     const card = document.createElement("div");
                     card.className = "border border-gray-200 rounded-2xl overflow-hidden shadow-sm";
                     
-                    // LANGSUNG GUNAKAN 'article.cover', 'article.title', dll.
+                    // Gunakan 'article.cover', 'article.title', dll.
                     card.innerHTML = `
-                        <img src="${getStrapiMedia(article.cover)}" alt="${article.title || 'Gambar Artikel'}" class="w-full h-48 object-cover">
+                        <img src="${getContentfulMedia(article.cover)}" alt="${article.title || 'Gambar Artikel'}" class="w-full h-48 object-cover">
                         <div class="p-6">
                             <h3 class="text-xl font-bold">${article.title}</h3>
                             <p class="text-gray-600 mt-2 text-sm leading-relaxed">
@@ -184,92 +202,14 @@
                 }
 
             } catch (error) {
-                console.error("Gagal mengambil data dari Strapi:", error);
-                // Tampilkan error teknisnya di console untuk debugging
-                console.error(error); 
-                container.innerHTML = `<p class="text-red-500 col-span-3 text-center">Gagal memuat artikel. Lihat console (F12) untuk detail error.</p>`;
+                console.error("Gagal mengambil data dari Contentful:", error);
+                container.innerHTML = `<p class="text-red-500 col-span-3 text-center">Gagal memuat artikel. Cek Console (F12) dan konfigurasi Contentful Anda.</p>`;
             }
         }
         
-
-        // Jalankan fungsi di atas saat halaman selesai dimuat
+        // Panggil fungsi fetch artikel saat halaman dimuat
         document.addEventListener("DOMContentLoaded", fetchAndDisplayArticles);
 
-        // Di dalam script fetch Anda:
-
-        // Di dalam script fetch Anda:
-        const STRAPI_URL1 = "https://renowned-badge-128dcd2aa1.strapiapp.com";
-        async function fetchGlobalData() {
-            try {
-                // 
-                // --- INI PERBAIKANNYA ---
-                //
-                // URL LAMA yang GAGAL:
-                // const response = await fetch(`${STRAPI_URL}/api/global?populate=deep`);
-                //
-                // URL BARU yang BENAR:
-                const response = await fetch(`${STRAPI_URL1}/api/global?populate[navigation_links][populate]=sub_links`);
-                //
-                // --- BATAS PERBAIKAN ---
-                // 
-
-                if (!response.ok) throw new Error("Gagal ambil data global");
-                
-                const responseData = await response.json();
-                const globalData = responseData.data;
-
-                // Temukan kontainer navbar Anda (Anda perlu ID ini di HTML)
-                const navContainer = document.getElementById("navbar-links"); 
-                
-                // Cek jika globalData dan navContainer ada
-                if (globalData && navContainer) {
-                    navContainer.innerHTML = ""; // Kosongkan
-                    
-                    // Loop data navigasi dan buat HTML-nya
-                    globalData.navigation_links.forEach(navLink => {
-                        let linkHTML = "";
-                        
-                        // Cek jika punya sub_links (untuk dropdown)
-                        if (navLink.sub_links && navLink.sub_links.length > 0) {
-                            // Buat HTML untuk dropdown
-                            // (Pastikan kelas CSS "dropdown", "dropdown-menu" sudah Anda atur)
-                            linkHTML = `
-                                <li class="relative dropdown">
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
-                                        ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
-                                    </a>
-                                    <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
-                            `;
-                            
-                            navLink.sub_links.forEach(subLink => {
-                                linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
-                            });
-                            
-                            linkHTML += `</div></li>`;
-                            
-                        } else {
-                            // Buat HTML untuk link biasa
-                            linkHTML = `
-                                <li>
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
-                                </li>
-                            `;
-                        }
-                        
-                        navContainer.innerHTML += linkHTML;
-                    });
-
-                    // Panggil lucide.createIcons() lagi setelah menambah HTML baru
-                    lucide.createIcons();
-                }
-
-            } catch (error) {
-                console.error("Gagal memuat navigasi:", error);
-            }
-        }
-
-        // Panggil fungsi ini saat halaman dimuat
-        document.addEventListener("DOMContentLoaded", fetchGlobalData);
     </script>
 
 </body>

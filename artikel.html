@@ -3,12 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detail Artikel</title>
+    <title>Detail Artikel - Data dari Contentful</title>
     
     <script src="https://cdn.tailwindcss.com"></script>
-    
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <script src="https://unpkg.com/contentful@latest/dist/contentful.browser.min.js"></script>
+    
     <script>
         tailwind.config = {
             theme: {
@@ -38,8 +39,14 @@
                     <span class="text-xs text-gray-500 -mt-1" style="color: #afee00;">Bagian dari Grab</span>
                 </a>
 
-                <ul id="navbar-links" class="hidden md:flex items-center gap-6">
-                    <li><a href="#" class="text-sm font-medium" style="color: #afee00;">Memuat...</a></li>
+                <ul class="hidden md:flex items-center gap-6">
+                    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Tentang Kami</a></li>
+                    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Produk</a></li>
+                    <li><a href="promo.html" class="text-sm font-medium hover:text-brand-lime">Promo</a></li>
+                    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Mitra</a></li>
+                    <li><a href="index.html" class="text-sm font-medium hover:text-brand-lime">Blog & Berita</a></li>
+                    <li><a href="career.html" class="text-sm font-medium hover:text-brand-lime">Career</a></li>
+                    <li><a href="#" class="text-sm font-medium hover:text-brand-lime">Bantuan</a></li>
                 </ul>
             </div>
             
@@ -62,7 +69,7 @@
         
         <div class="flex items-center gap-4 mt-4 text-gray-600">
             <span id="article-author">Oleh ...</span>
-            <span class="text-gray-300">|</span>
+            <span id="author-separator" class="text-gray-300">|</span>
             <span id="article-category" class="font-semibold text-brand-green">...</span>
         </div>
 
@@ -71,7 +78,7 @@
              alt="Memuat gambar" 
              class="w-full h-auto md:h-96 object-cover rounded-lg my-8 bg-gray-100">
         
-        <div id="article-content-blocks" class="max-w-none">
+        <div id="article-content-blocks" class="prose lg:prose-xl max-w-none">
             <p>Memuat konten artikel...</p>
         </div>
 
@@ -86,34 +93,36 @@
     </script>
 
     <script>
-        // URL backend Strapi LIVE Anda
-        const STRAPI_URL = "https://renowned-badge-128dcd2aa1.strapiapp.com";
-        // const STRAPI_URL = "http://localhost:1337";
-
         /**
-         * Fungsi getStrapiMedia (Sudah benar)
+         * Helper untuk mendapatkan URL gambar dari Asset Contentful.
          */
-        function getStrapiMedia(media) {
-            if (!media || !media.url) {
-                // Beri placeholder berbeda untuk media di dalam artikel
+        function getContentfulMedia(asset) {
+            if (!asset || !asset.fields || !asset.fields.file || !asset.fields.file.url) {
                 return "https://placehold.co/800x400/e2e8f0/cccccc?text=Media";
             }
-            const { url } = media;
-            return url.startsWith('/') ? `${STRAPI_URL}${url}` : url;
+            const url = asset.fields.file.url;
+            return url.startsWith('//') ? `https:${url}` : url;
         }
 
         /**
-         * Fungsi fetchSingleArticle (DIPERBARUI DENGAN NAMA KOMPONEN YANG BENAR)
+         * Mengambil satu artikel dari Contentful (TANPA Rich Text).
+         * Akan menampilkan 'description' DAN 'content-text'
          */
-        async function fetchSingleArticle() {
+        async function fetchSingleArticle(contentfulClient) {
             const params = new URLSearchParams(window.location.search);
             const slug = params.get('slug');
 
             const titleEl = document.getElementById('article-title');
             const authorEl = document.getElementById('article-author');
             const categoryEl = document.getElementById('article-category');
+            const authorSep = document.getElementById('author-separator');
             const coverEl = document.getElementById('article-cover');
             const contentEl = document.getElementById('article-content-blocks');
+
+            // Sembunyikan elemen Author/Category
+            authorEl.style.display = 'none';
+            categoryEl.style.display = 'none';
+            authorSep.style.display = 'none';
 
             if (!slug) {
                 titleEl.innerText = "Error: Artikel tidak ditemukan (slug tidak ada).";
@@ -121,193 +130,82 @@
             }
 
             try {
-                const apiUrl = `${STRAPI_URL}/api/articles?filters[slug][$eq]=${slug}&populate=*`;
-                const response = await fetch(apiUrl);
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const response = await contentfulClient.getEntries({
+                    content_type: 'article', 
+                    'fields.slug[in]': slug,
+                    include: 1
+                });
                 
-                const responseData = await response.json();
-                const article = responseData.data[0]; 
-                
-                if (!article) {
-                     throw new Error("Artikel tidak ditemukan dengan slug ini.");
+                if (!response.items || response.items.length === 0) {
+                        throw new Error("Artikel tidak ditemukan dengan slug ini.");
                 }
 
-                // Mengisi data (Ini sudah bekerja di tempat Anda)
+                const item = response.items[0];
+                const article = item.fields; 
+
+                // Mengisi data simpel
                 titleEl.innerText = article.title;
-                coverEl.src = getStrapiMedia(article.cover);
+                coverEl.src = getContentfulMedia(article.cover);
                 coverEl.alt = article.title;
-                authorEl.innerText = article.author ? `Oleh ${article.author.username || 'Tim Superbank'}` : `Oleh Tim Superbank`;
-                categoryEl.innerText = article.category ? article.category.name : '';
-                if (!article.category) categoryEl.style.display = 'none';
-
                 
-                // 
-                // --- PERUBAHAN UTAMA DI SINI ---
-                // 
-                // 6. Render DYNAMIC ZONE (Blocks)
-                contentEl.innerHTML = ""; // Kosongkan "Loading..."
-                
-                // (Log ini yang memberi kita jawaban)
-                console.log("Data Blocks dari Strapi:", article.blocks);
+                // --- KONTEN UTAMA (Description + Content-Text) ---
+                contentEl.innerHTML = ""; // Kosongkan "Memuat..."
+                let htmlContent = "";
 
-                if (article.blocks && article.blocks.length > 0) {
-                    
-                    article.blocks.forEach(block => {
-                        
-                        // Menggunakan nama komponen yang benar dari console Anda
-                        const componentName = block.__component;
-
-                        // 1. Handle 'Rich text'
-                        // NAMA BARU: 'shared.rich-text'
-                        if (componentName === 'shared.rich-text') {
-                            if (block.body) {
-                                // Kita bungkus dengan 'prose' agar rapi
-                                contentEl.innerHTML += `<div class="prose lg:prose-xl max-w-none mb-6">${block.body}</div>`;
-                            }
-                        } 
-                        
-                        // 2. Handle 'Quote'
-                        // NAMA BARU: 'shared.quote'
-                        else if (componentName === 'shared.quote') {
-                            // (Saya tebak field-nya 'text' and 'author_name')
-                            if (block.text) {
-                                contentEl.innerHTML += `
-                                    <blockquote class="border-l-4 border-brand-green bg-gray-50 p-6 italic text-xl my-8">
-                                        <p>"${block.text}"</p>
-                                        <footer class="text-base not-italic text-gray-600 mt-2">
-                                            — ${block.author_name || 'Anonim'}
-                                        </footer>
-                                    </blockquote>
-                                `;
-                            }
-                        }
-                        
-                        // 3. Handle 'Media'
-                        // NAMA BARU: 'shared.media'
-                        else if (componentName === 'shared.media') {
-                            // (Saya tebak field-nya 'file')
-                            if (block.file) {
-                                contentEl.innerHTML += `
-                                    <figure class="my-8">
-                                        <img src="${getStrapiMedia(block.file)}" alt="${block.file.alternativeText || 'Media'}" class="w-full rounded-lg shadow-md">
-                                        <figcaption class="text-sm text-center text-gray-500 mt-2 italic">
-                                            ${block.file.caption || ''}
-                                        </figcaption>
-                                    </figure>
-                                `;
-                            }
-                        }
-
-                        // 4. Handle 'Slider'
-                        // NAMA BARU: 'shared.slider'
-                        else if (componentName === 'shared.slider') {
-                            // (Saya tebak field-nya 'files')
-                            if (block.files && block.files.length > 0) {
-                                let sliderHTML = '<div class="my-8 grid grid-cols-2 gap-4">';
-                                // Loop semua gambar di slider
-                                block.files.forEach(file => {
-                                    sliderHTML += `<img src="${getStrapiMedia(file)}" alt="" class="w-full rounded-lg shadow-md">`;
-                                });
-                                sliderHTML += '</div>';
-                                contentEl.innerHTML += sliderHTML;
-                            }
-                        }
-                        
-                        // 5. Handle block yang tidak dikenal
-                        else {
-                            console.warn("Block component tidak dikenal:", componentName);
-                        }
-                    });
-
-                } else {
-                    // Fallback jika 'blocks' kosong
-                    contentEl.innerHTML = `<p>${article.description}</p>`;
+                // 1. Tambahkan 'Description' jika ada
+                if (article.description) {
+                    // Tampilkan sebagai subjudul/intro yang miring
+                    htmlContent += `<p class="text-xl text-gray-600 italic">${article.contentText}</p><hr class="my-6">`;
                 }
-                // --- BATAS PERUBAHAN ---
-                // 
+
+                // 2. Tambahkan 'content-text' jika ada
+                // Gunakan bracket notation ['content-text'] karena ada tanda hubung
+                if (article['content-text']) {
+                    // Ubah baris baru (enter) menjadi tag <br> agar rapi
+                    const formattedText = article['content-text'].replace(/\n/g, '<br>');
+                    htmlContent += `<div>${formattedText}</div>`;
+                }
+
+                // 3. Tampilkan konten ATAU fallback
+                if (htmlContent === "") {
+                    // Ini terjadi jika 'description' DAN 'content-text' keduanya kosong
+                    contentEl.innerHTML = '<p>Konten artikel tidak tersedia.</p>';
+                } else {
+                    contentEl.innerHTML = htmlContent;
+                }
 
             } catch (error) {
                 console.error("Gagal fetch artikel:", error);
                 titleEl.innerText = "Gagal memuat artikel.";
-                contentEl.innerHTML = `<p class="text-red-500">${error.message}</p>`;
+                contentEl.innerHTML = `<p class="text-red-500">${error.message}. Cek Console (F12) dan konfigurasi Contentful Anda.</p>`;
             }
         }
 
-        // Jalankan fungsi saat halaman dimuat
-        document.addEventListener("DOMContentLoaded", fetchSingleArticle);
-        // Di dalam script fetch Anda:
-        const STRAPI_URL1 = "https://renowned-badge-128dcd2aa1.strapiapp.com";
-        async function fetchGlobalData() {
-            try {
-                // 
-                // --- INI PERBAIKANNYA ---
-                //
-                // URL LAMA yang GAGAL:
-                // const response = await fetch(`${STRAPI_URL}/api/global?populate=deep`);
-                //
-                // URL BARU yang BENAR:
-                const response = await fetch(`${STRAPI_URL1}/api/global?populate[navigation_links][populate]=sub_links`);
-                //
-                // --- BATAS PERBAIKAN ---
-                // 
+        // --- Event Listener (Hanya mengecek 1 SDK) ---
+        document.addEventListener("DOMContentLoaded", () => {
+            
+            // --- Konfigurasi Contentful ---
+            const CONTENTFUL_SPACE_ID = 'lter5v9xmjxs'; 
+            const CONTENTFUL_ENVIRONMENT = 'master';
+            const CONTENTFUL_ACCESS_TOKEN = 'rCgnOI6-4uKMoeV1NJlLqC-A_XGA3M-i5syWiX96_3Q'; 
 
-                if (!response.ok) throw new Error("Gagal ambil data global");
-                
-                const responseData = await response.json();
-                const globalData = responseData.data;
-
-                // Temukan kontainer navbar Anda (Anda perlu ID ini di HTML)
-                const navContainer = document.getElementById("navbar-links"); 
-                
-                // Cek jika globalData dan navContainer ada
-                if (globalData && navContainer) {
-                    navContainer.innerHTML = ""; // Kosongkan
-                    
-                    // Loop data navigasi dan buat HTML-nya
-                    globalData.navigation_links.forEach(navLink => {
-                        let linkHTML = "";
-                        
-                        // Cek jika punya sub_links (untuk dropdown)
-                        if (navLink.sub_links && navLink.sub_links.length > 0) {
-                            // Buat HTML untuk dropdown
-                            // (Pastikan kelas CSS "dropdown", "dropdown-menu" sudah Anda atur)
-                            linkHTML = `
-                                <li class="relative dropdown">
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
-                                        ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
-                                    </a>
-                                    <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
-                            `;
-                            
-                            navLink.sub_links.forEach(subLink => {
-                                linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
-                            });
-                            
-                            linkHTML += `</div></li>`;
-                            
-                        } else {
-                            // Buat HTML untuk link biasa
-                            linkHTML = `
-                                <li>
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
-                                </li>
-                            `;
-                        }
-                        
-                        navContainer.innerHTML += linkHTML;
-                    });
-
-                    // Panggil lucide.createIcons() lagi setelah menambah HTML baru
-                    lucide.createIcons();
-                }
-
-            } catch (error) {
-                console.error("Gagal memuat navigasi:", error);
+            // Cek jika SDK UTAMA sudah dimuat
+            if (typeof contentful === 'undefined') {
+                console.error("Contentful SDK (contentful.browser.min.js) gagal dimuat.");
+                document.getElementById('article-title').innerText = "Error: Gagal memuat library Contentful.";
+                return; 
             }
-        }
 
-        // Panggil fungsi ini saat halaman dimuat
-        document.addEventListener("DOMContentLoaded", fetchGlobalData);
+            // Inisialisasi Klien
+            const contentfulClient = contentful.createClient({
+                space: CONTENTFUL_SPACE_ID,
+                environment: CONTENTFUL_ENVIRONMENT,
+                accessToken: CONTENTFUL_ACCESS_TOKEN
+            });
+            
+            // Panggil fungsi fetch
+            fetchSingleArticle(contentfulClient);
+        });
     </script>
 
 </body>

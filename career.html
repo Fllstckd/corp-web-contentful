@@ -2,11 +2,14 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale-1.0">
-    <title>Karir di Superbank</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Karir di Superbank - Data dari Contentful</title>
+    
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+
+    <script src="https://unpkg.com/contentful@latest/dist/contentful.browser.min.js"></script>
 
     <script>
         // Konfigurasi Tailwind
@@ -29,17 +32,15 @@
         body{
                 background: #091618;
         }
-        /* Custom CSS untuk gambar latar belakang */
+        /* Custom CSS (tidak berubah) */
         .hero-background {
             background-size: cover;
-            /* background-position: center; */
             background-repeat: no-repeat;
             display: flex;
-            align-items: center; /* Konten di tengah vertikal */
-            min-height: 85vh; /* Tinggi minimal */
+            align-items: center; 
+            min-height: 85vh; 
             position: relative;
         }
-        /* Overlay gelap agar teks terbaca */
         .hero-background::before {
             content: "";
             position: absolute;
@@ -47,17 +48,13 @@
             left: 0;
             right: 0;
             bottom: 0;
-            /* Gradient overlay dari sedikit gelap ke lebih gelap di bawah */
             background: linear-gradient(to top, rgba(0,0,0,0.6), rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.1));
             z-index: 1;
         }
-        /* Konten di atas overlay */
         .hero-content {
             position: relative;
             z-index: 2; 
         }
-
-        /* Style Dropdown Sederhana (Hanya Hover) */
         .dropdown-menu { display: none; }
         .dropdown:hover .dropdown-menu { display: block; }
     </style>
@@ -108,7 +105,7 @@
             </div>
         </section>
         
-        </main>
+    </main>
 
     <footer class="bg-brand-dark text-white pt-16 pb-8 mt-16">
         <div class="container mx-auto px-6"><p class="text-xs text-gray-500 text-center">Copyright © 2024 PT Super Bank Indonesia.</p></div>
@@ -117,25 +114,51 @@
     <script> lucide.createIcons(); </script>
 
     <script>
-        // const STRAPI_URL = "https://fabulous-happiness-c8e0dac576.strapiapp.com";
-        const STRAPI_URL = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+        // --- DITAMBAHKAN: Konfigurasi Contentful ---
+        // Ganti dengan kredensial Anda dari Contentful
+        const CONTENTFUL_SPACE_ID = 'GANTI_DENGAN_SPACE_ID_ANDA';
+        const CONTENTFUL_ENVIRONMENT = 'master'; // Biasanya 'master'
+        const CONTENTFUL_ACCESS_TOKEN = 'GANTI_DENGAN_ACCESS_TOKEN_ANDA';
 
-        function getStrapiMedia(media) {
-            // Mengharapkan SATU OBJEK media, bukan array
-            if (!media || !media.url) {
-                return "https://placehold.co/1920x1080/0A0A0A/cccccc?text=No+Image"; 
+        // Inisialisasi Klien Contentful
+        const contentfulClient = contentful.createClient({
+            space: CONTENTFUL_SPACE_ID,
+            environment: CONTENTFUL_ENVIRONMENT,
+            accessToken: CONTENTFUL_ACCESS_TOKEN
+        });
+        // --- Batas Konfigurasi ---
+
+
+        /**
+         * FUNGSI BARU: getContentfulMedia
+         * Helper untuk mendapatkan URL gambar dari Asset Contentful.
+         */
+        function getContentfulMedia(asset) {
+            if (!asset || !asset.fields || !asset.fields.file || !asset.fields.file.url) {
+                return "https://placehold.co/1920x1080/0A0A0A/cccccc?text=No+Image";
             }
-            return media.url.startsWith('/') ? `${STRAPI_URL}${media.url}` : media.url;
+            const url = asset.fields.file.url;
+            return url.startsWith('//') ? `https:${url}` : url;
         }
 
+        /**
+         * FUNGSI DIMODIFIKASI: fetchCareerPage
+         * Mengambil data dari Contentful.
+         */
         async function fetchCareerPage() {
             try {
-                // Tetap pakai populate=*
-                const response = await fetch(`${STRAPI_URL}/api/career-page?populate=*`);
-                if (!response.ok) throw new Error("Gagal mengambil data Halaman Karir");
-                
-                const responseData = await response.json();
-                const careerPage = responseData.data; 
+                // Menggunakan SDK Contentful
+                const response = await contentfulClient.getEntries({
+                    content_type: 'careerPage', // <-- Ganti dengan ID Content Type Halaman Karir Anda
+                    include: 1 // 'Populate' 1 level untuk gambar header
+                });
+
+                if (!response.items || response.items.length === 0) {
+                     throw new Error("Data Halaman Karir tidak ditemukan.");
+                }
+
+                // Asumsi hanya ada 1 entri untuk halaman ini
+                const careerPage = response.items[0].fields; 
 
                 if (careerPage) {
                     document.getElementById('career-title').innerText = careerPage.title || "Bergabunglah dengan Tim Kami";
@@ -143,14 +166,14 @@
                     
                     const heroSection = document.getElementById('hero-section');
                     
-                    // Cek jika header_image adalah array (Multiple Media) dan ada isinya
+                    // Cek jika 'header_image' ada (sebagai array/Multiple Media)
                     if (careerPage.header_image && Array.isArray(careerPage.header_image) && careerPage.header_image.length > 0) {
                         // Ambil gambar pertama dari array
-                        heroSection.style.backgroundImage = `url('${getStrapiMedia(careerPage.header_image[0])}')`;
+                        heroSection.style.backgroundImage = `url('${getContentfulMedia(careerPage.header_image[0])}')`;
                     } 
-                    // Fallback jika bukan array (Single Media)
+                    // Fallback jika 'header_image' adalah Single Media
                     else if (careerPage.header_image) {
-                        heroSection.style.backgroundImage = `url('${getStrapiMedia(careerPage.header_image)}')`;
+                        heroSection.style.backgroundImage = `url('${getContentfulMedia(careerPage.header_image)}')`;
                     }
                     else {
                         // Fallback jika tidak ada gambar sama sekali
@@ -165,79 +188,69 @@
             }
         }
         
+        // Panggil fetch Halaman Karir saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchCareerPage);
-        // Di dalam script fetch Anda:
-        const STRAPI_URL1 = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+
+
+        /**
+         * FUNGSI DIMODIFIKASI: fetchGlobalData
+         * Mengambil data navigasi dari Contentful.
+         * (Ini identik dengan yang ada di index.html)
+         */
         async function fetchGlobalData() {
             try {
-                // 
-                // --- INI PERBAIKANNYA ---
-                //
-                // URL LAMA yang GAGAL:
-                // const response = await fetch(`${STRAPI_URL}/api/global?populate=deep`);
-                //
-                // URL BARU yang BENAR:
-                const response = await fetch(`${STRAPI_URL1}/api/global?populate[navigation_links][populate]=sub_links`);
-                //
-                // --- BATAS PERBAIKAN ---
-                // 
+                const response = await contentfulClient.getEntries({
+                    content_type: 'globalSettings', // <-- Ganti dengan ID Content Type Global Anda
+                    include: 2 // 'Populate' 2 level (link -> sub_links)
+                });
 
-                if (!response.ok) throw new Error("Gagal ambil data global");
+                if (!response.items || response.items.length === 0) {
+                    throw new Error("Gagal ambil data global");
+                }
                 
-                const responseData = await response.json();
-                const globalData = responseData.data;
-
-                // Temukan kontainer navbar Anda (Anda perlu ID ini di HTML)
+                const globalData = response.items[0].fields; 
                 const navContainer = document.getElementById("navbar-links"); 
                 
-                // Cek jika globalData dan navContainer ada
                 if (globalData && navContainer) {
-                    navContainer.innerHTML = ""; // Kosongkan
+                    navContainer.innerHTML = ""; 
                     
-                    // Loop data navigasi dan buat HTML-nya
-                    globalData.navigation_links.forEach(navLink => {
-                        let linkHTML = "";
-                        
-                        // Cek jika punya sub_links (untuk dropdown)
-                        if (navLink.sub_links && navLink.sub_links.length > 0) {
-                            // Buat HTML untuk dropdown
-                            // (Pastikan kelas CSS "dropdown", "dropdown-menu" sudah Anda atur)
-                            linkHTML = `
-                                <li class="relative dropdown">
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
-                                        ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
-                                    </a>
-                                    <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
-                            `;
+                    if (globalData.navigation_links && globalData.navigation_links.length > 0) {
+                        globalData.navigation_links.forEach(navLinkItem => {
+                            const navLink = navLinkItem.fields; 
+                            let linkHTML = "";
                             
-                            navLink.sub_links.forEach(subLink => {
-                                linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
-                            });
-                            
-                            linkHTML += `</div></li>`;
-                            
-                        } else {
-                            // Buat HTML untuk link biasa
-                            linkHTML = `
-                                <li>
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
-                                </li>
-                            `;
-                        }
-                        
-                        navContainer.innerHTML += linkHTML;
-                    });
-
-                    // Panggil lucide.createIcons() lagi setelah menambah HTML baru
+                            if (navLink.sub_links && navLink.sub_links.length > 0) {
+                                linkHTML = `
+                                    <li class="relative dropdown">
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
+                                            ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
+                                        </a>
+                                        <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
+                                `;
+                                
+                                navLink.sub_links.forEach(subLinkItem => {
+                                    const subLink = subLinkItem.fields;
+                                    linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
+                                });
+                                linkHTML += `</div></li>`;
+                            } else {
+                                linkHTML = `
+                                    <li>
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
+                                    </li>
+                                `;
+                            }
+                            navContainer.innerHTML += linkHTML;
+                        });
+                    }
                     lucide.createIcons();
                 }
-
             } catch (error) {
                 console.error("Gagal memuat navigasi:", error);
             }
         }
 
-        // Panggil fungsi ini saat halaman dimuat
+        // Panggil fetch Navigasi saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchGlobalData);
     </script>
 </body>

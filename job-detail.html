@@ -3,9 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detail Lowongan - Superbank</title>
+    <title>Detail Lowongan - Data dari Contentful</title>
+    
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script src="https://unpkg.com/contentful@latest/dist/contentful.browser.min.js"></script>
+    
+    <script src="https://unpkg.com/@contentful/rich-text-html-renderer@latest/dist/contentful-rich-text-html-renderer.min.js"></script>
+
     <script>
         tailwind.config = {
              theme: {
@@ -22,6 +28,7 @@
             },
         }
     </script>
+    
     <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
 </head>
 <body class="font-sans text-brand-dark flex flex-col min-h-screen">
@@ -81,15 +88,32 @@
     <script> lucide.createIcons(); </script>
 
     <script>
-        // const STRAPI_URL = "https://fabulous-happiness-c8e0dac576.strapiapp.com";
-        const STRAPI_URL = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+        // --- DITAMBAHKAN: Konfigurasi Contentful ---
+        // Ganti dengan kredensial Anda dari Contentful
+        const CONTENTFUL_SPACE_ID = 'GANTI_DENGAN_SPACE_ID_ANDA';
+        const CONTENTFUL_ENVIRONMENT = 'master'; // Biasanya 'master'
+        const CONTENTFUL_ACCESS_TOKEN = 'GANTI_DENGAN_ACCESS_TOKEN_ANDA';
 
-        // Helper media
-        function getStrapiMedia(media) {
-            if (!media || !media.url) return "https://placehold.co/800x400/e2e8f0/cccccc?text=Media";
-            return media.url.startsWith('/') ? `${STRAPI_URL}${media.url}` : media.url;
-        }
+        // Inisialisasi Klien Contentful
+        const contentfulClient = contentful.createClient({
+            space: CONTENTFUL_SPACE_ID,
+            environment: CONTENTFUL_ENVIRONMENT,
+            accessToken: CONTENTFUL_ACCESS_TOKEN
+        });
+        
+        // Akses SDK Rich Text Renderer (dari file yang di-import di <head>)
+        const documentToHtmlString = window.contentfulRichText.documentToHtmlString;
+        // --- Batas Konfigurasi ---
 
+        
+        // Helper media tidak diperlukan di file ini karena tidak ada gambar
+        // (kecuali jika Anda menaruh gambar di dalam Rich Text)
+
+
+        /**
+         * FUNGSI DIMODIFIKASI: fetchSingleJob
+         * Mengambil satu lowongan dari Contentful dan me-render Rich Text.
+         */
         async function fetchSingleJob() {
             const params = new URLSearchParams(window.location.search);
             const slug = params.get('slug');
@@ -105,137 +129,112 @@
             }
 
             try {
-                // Panggil API 'jobs' dengan filter slug dan populate=*
-                const apiUrl = `${STRAPI_URL}/api/jobs?filters[slug][$eq]=${slug}&populate=*`;
+                // Menggunakan SDK Contentful untuk mengambil data
+                const response = await contentfulClient.getEntries({
+                    content_type: 'job', // <-- Ganti 'job' dengan ID Content Type Anda
+                    'fields.slug[in]': slug,
+                    include: 1 // Ambil data terkait (jika ada)
+                });
                 
-                const response = await fetch(apiUrl);
-                if (!response.ok) throw new Error("Gagal mengambil data Lowongan. Cek Izin API.");
-                
-                const responseData = await response.json();
-                const job = responseData.data[0]; 
-                
-                if (!job) {
+                if (!response.items || response.items.length === 0) {
                      throw new Error("Lowongan tidak ditemukan dengan slug ini.");
                 }
+
+                const item = response.items[0];
+                const job = item.fields; // <-- Semua data ada di .fields
 
                 // Isi data ke HTML
                 titleEl.innerText = job.title;
                 locationEl.innerText = job.location || 'Lokasi tidak tersedia';
                 typeEl.innerText = job.type || 'Tipe tidak tersedia';
 
-                // Render DYNAMIC ZONE (Blocks)
-                contentEl.innerHTML = ""; 
+                // --- DIMODIFIKASI: Render RICH TEXT (Pengganti Dynamic Zone) ---
+                contentEl.innerHTML = ""; // Kosongkan "Memuat..."
                 
-                console.log("Data Blocks dari Strapi:", job.blocks);
-                
-                if (job.blocks && job.blocks.length > 0) {
-                    job.blocks.forEach(block => {
-                        const componentName = block.__component;
+                // Asumsi field Rich Text Anda bernama 'blocks' (sesuai nama field Strapi Anda)
+                // Ganti 'blocks' dengan nama field Anda di Contentful jika berbeda
+                if (job.blocks) { 
+                    
+                    // Gunakan renderer untuk mengubah JSON Rich Text menjadi HTML.
+                    // Kelas 'prose' di tag HTML induk (#job-content-blocks)
+                    // akan otomatis menata paragraf, list, heading, dll.
+                    contentEl.innerHTML = documentToHtmlString(job.blocks);
 
-                        // Komponen Rich Text Anda
-                        if (componentName === 'shared.rich-text') {
-                            if (block.body) {
-                                // 
-                                // ==========================================
-                                // PERUBAHAN 4: Hapus <div> wrapper
-                                // ==========================================
-                                // Langsung masukkan HTML. Kelas 'prose' di
-                                // parent (#job-content-blocks) akan menatanya.
-                                //
-                                contentEl.innerHTML += block.body; 
-                            }
-                        } 
-                        // Tambahkan logika lain jika Anda menggunakan komponen lain
-                        else {
-                            console.warn("Block component tidak dikenal:", componentName);
-                        }
-                    });
                 } else {
-                    // Fallback jika tidak ada 'blocks'
+                    // Fallback jika 'blocks' kosong
                     contentEl.innerHTML = `<p>Deskripsi pekerjaan tidak tersedia.</p>`;
                 }
 
-            } catch (error)
-            {
+            } catch (error) {
                 console.error(error);
                 titleEl.innerText = "Gagal memuat lowongan.";
-                contentEl.innerHTML = `<p class="text-red-500">${error.message}</p>`;
+                contentEl.innerHTML = `<p class="text-red-500">${error.message}. Cek Console (F12) dan konfigurasi Contentful Anda.</p>`;
             }
         }
         
+        // Panggil fetch lowongan saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchSingleJob);
-        // Di dalam script fetch Anda:
-        const STRAPI_URL1 = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+
+
+        /**
+         * FUNGSI DIMODIFIKASI: fetchGlobalData
+         * Mengambil data navigasi dari Contentful.
+         * (Ini identik dengan yang ada di index.html)
+         */
         async function fetchGlobalData() {
             try {
-                // 
-                // --- INI PERBAIKANNYA ---
-                //
-                // URL LAMA yang GAGAL:
-                // const response = await fetch(`${STRAPI_URL}/api/global?populate=deep`);
-                //
-                // URL BARU yang BENAR:
-                const response = await fetch(`${STRAPI_URL1}/api/global?populate[navigation_links][populate]=sub_links`);
-                //
-                // --- BATAS PERBAIKAN ---
-                // 
+                const response = await contentfulClient.getEntries({
+                    content_type: 'globalSettings', // <-- Ganti dengan ID Content Type Global Anda
+                    include: 2 // 'Populate' 2 level (link -> sub_links)
+                });
 
-                if (!response.ok) throw new Error("Gagal ambil data global");
+                if (!response.items || response.items.length === 0) {
+                    throw new Error("Gagal ambil data global");
+                }
                 
-                const responseData = await response.json();
-                const globalData = responseData.data;
-
-                // Temukan kontainer navbar Anda (Anda perlu ID ini di HTML)
+                const globalData = response.items[0].fields; 
                 const navContainer = document.getElementById("navbar-links"); 
                 
-                // Cek jika globalData dan navContainer ada
                 if (globalData && navContainer) {
-                    navContainer.innerHTML = ""; // Kosongkan
+                    navContainer.innerHTML = ""; 
                     
-                    // Loop data navigasi dan buat HTML-nya
-                    globalData.navigation_links.forEach(navLink => {
-                        let linkHTML = "";
-                        
-                        // Cek jika punya sub_links (untuk dropdown)
-                        if (navLink.sub_links && navLink.sub_links.length > 0) {
-                            // Buat HTML untuk dropdown
-                            // (Pastikan kelas CSS "dropdown", "dropdown-menu" sudah Anda atur)
-                            linkHTML = `
-                                <li class="relative dropdown">
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
-                                        ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
-                                    </a>
-                                    <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
-                            `;
+                    if (globalData.navigation_links && globalData.navigation_links.length > 0) {
+                        globalData.navigation_links.forEach(navLinkItem => {
+                            const navLink = navLinkItem.fields; 
+                            let linkHTML = "";
                             
-                            navLink.sub_links.forEach(subLink => {
-                                linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
-                            });
-                            
-                            linkHTML += `</div></li>`;
-                            
-                        } else {
-                            // Buat HTML untuk link biasa
-                            linkHTML = `
-                                <li>
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
-                                </li>
-                            `;
-                        }
-                        
-                        navContainer.innerHTML += linkHTML;
-                    });
-
-                    // Panggil lucide.createIcons() lagi setelah menambah HTML baru
+                            if (navLink.sub_links && navLink.sub_links.length > 0) {
+                                linkHTML = `
+                                    <li class="relative dropdown">
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
+                                            ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
+                                        </a>
+                                        <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
+                                `;
+                                
+                                navLink.sub_links.forEach(subLinkItem => {
+                                    const subLink = subLinkItem.fields;
+                                    linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
+                                });
+                                linkHTML += `</div></li>`;
+                            } else {
+                                linkHTML = `
+                                    <li>
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
+                                    </li>
+                                `;
+                            }
+                            navContainer.innerHTML += linkHTML;
+                        });
+                    }
                     lucide.createIcons();
                 }
-
             } catch (error) {
                 console.error("Gagal memuat navigasi:", error);
             }
         }
 
-        // Panggil fungsi ini saat halaman dimuat
+        // Panggil fetch navigasi saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchGlobalData);
     </script>
 </body>

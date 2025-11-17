@@ -3,9 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lowongan - Superbank</title>
+    <title>Lowongan - Data dari Contentful</title>
+    
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script src="https://unpkg.com/contentful@latest/dist/contentful.browser.min.js"></script>
+
     <script>
         tailwind.config = {
              theme: {
@@ -64,33 +68,50 @@
     <script> lucide.createIcons(); </script>
 
     <script>
-        // const STRAPI_URL = "https://fabulous-happiness-c8e0dac576.strapiapp.com";
-        const STRAPI_URL = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+        // --- DITAMBAHKAN: Konfigurasi Contentful ---
+        // Ganti dengan kredensial Anda dari Contentful
+        const CONTENTFUL_SPACE_ID = 'GANTI_DENGAN_SPACE_ID_ANDA';
+        const CONTENTFUL_ENVIRONMENT = 'master'; // Biasanya 'master'
+        const CONTENTFUL_ACCESS_TOKEN = 'GANTI_DENGAN_ACCESS_TOKEN_ANDA';
+
+        // Inisialisasi Klien Contentful
+        const contentfulClient = contentful.createClient({
+            space: CONTENTFUL_SPACE_ID,
+            environment: CONTENTFUL_ENVIRONMENT,
+            accessToken: CONTENTFUL_ACCESS_TOKEN
+        });
+        // --- Batas Konfigurasi ---
 
 
+        /**
+         * FUNGSI DIMODIFIKASI: fetchJobs
+         * Mengambil daftar lowongan dari Contentful.
+         */
         async function fetchJobs() {
             const container = document.getElementById('job-list-container');
             const loadingMsg = document.getElementById('loading-message');
 
             try {
-                // Panggil API 'jobs' (Collection Type)
-                const response = await fetch(`${STRAPI_URL}/api/jobs`);
-                if (!response.ok) throw new Error("Gagal mengambil data Lowongan. Cek Izin API.");
+                // Menggunakan SDK Contentful untuk mengambil data
+                const response = await contentfulClient.getEntries({
+                    content_type: 'job' // <-- Ganti 'job' dengan ID Content Type Anda
+                });
                 
-                const responseData = await response.json();
-                const jobs = responseData.data;
+                const jobs = response.items; // <-- Data ada di .items
 
                 // Kosongkan pesan loading
                 loadingMsg.style.display = 'none';
 
                 if (jobs && jobs.length > 0) {
-                    jobs.forEach(job => {
+                    jobs.forEach(item => {
+                        const job = item.fields; // <-- Semua data ada di .fields
+
                         const card = document.createElement('a');
                         // Link ke job-detail.html dengan slug
                         card.href = `job-detail.html?slug=${job.slug}`; 
                         card.className = "block p-6 bg-white border border-gray-200 rounded-lg shadow-sm hover:shadow-md transition-shadow";
                         
-                        // Menggunakan field 'title', 'type', dan 'location' dari Strapi Anda
+                        // Menggunakan field 'title', 'type', dan 'location'
                         card.innerHTML = `
                             <div class="flex justify-between items-center">
                                 <h3 class="text-2xl font-bold text-brand-dark">${job.title || 'Judul Lowongan'}</h3>
@@ -106,83 +127,73 @@
 
             } catch (error) {
                 console.error(error);
-                container.innerHTML = `<p class="text-red-500">${error.message}</p>`;
+                container.innerHTML = `<p class="text-red-500">${error.message}. Cek Console (F12) dan konfigurasi Contentful Anda.</p>`;
             }
         }
         
+        // Panggil fetch lowongan saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchJobs);
-        // Di dalam script fetch Anda:
-        const STRAPI_URL1 = "https://renowned-badge-128dcd2aa1.strapiapp.com";
+
+
+        /**
+         * FUNGSI DIMODIFIKASI: fetchGlobalData
+         * Mengambil data navigasi dari Contentful.
+         * (Ini identik dengan yang ada di index.html)
+         */
         async function fetchGlobalData() {
             try {
-                // 
-                // --- INI PERBAIKANNYA ---
-                //
-                // URL LAMA yang GAGAL:
-                // const response = await fetch(`${STRAPI_URL}/api/global?populate=deep`);
-                //
-                // URL BARU yang BENAR:
-                const response = await fetch(`${STRAPI_URL1}/api/global?populate[navigation_links][populate]=sub_links`);
-                //
-                // --- BATAS PERBAIKAN ---
-                // 
+                const response = await contentfulClient.getEntries({
+                    content_type: 'globalSettings', // <-- Ganti dengan ID Content Type Global Anda
+                    include: 2 // 'Populate' 2 level (link -> sub_links)
+                });
 
-                if (!response.ok) throw new Error("Gagal ambil data global");
+                if (!response.items || response.items.length === 0) {
+                    throw new Error("Gagal ambil data global");
+                }
                 
-                const responseData = await response.json();
-                const globalData = responseData.data;
-
-                // Temukan kontainer navbar Anda (Anda perlu ID ini di HTML)
+                const globalData = response.items[0].fields; 
                 const navContainer = document.getElementById("navbar-links"); 
                 
-                // Cek jika globalData dan navContainer ada
                 if (globalData && navContainer) {
-                    navContainer.innerHTML = ""; // Kosongkan
+                    navContainer.innerHTML = ""; 
                     
-                    // Loop data navigasi dan buat HTML-nya
-                    globalData.navigation_links.forEach(navLink => {
-                        let linkHTML = "";
-                        
-                        // Cek jika punya sub_links (untuk dropdown)
-                        if (navLink.sub_links && navLink.sub_links.length > 0) {
-                            // Buat HTML untuk dropdown
-                            // (Pastikan kelas CSS "dropdown", "dropdown-menu" sudah Anda atur)
-                            linkHTML = `
-                                <li class="relative dropdown">
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
-                                        ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
-                                    </a>
-                                    <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
-                            `;
+                    if (globalData.navigation_links && globalData.navigation_links.length > 0) {
+                        globalData.navigation_links.forEach(navLinkItem => {
+                            const navLink = navLinkItem.fields; 
+                            let linkHTML = "";
                             
-                            navLink.sub_links.forEach(subLink => {
-                                linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
-                            });
-                            
-                            linkHTML += `</div></li>`;
-                            
-                        } else {
-                            // Buat HTML untuk link biasa
-                            linkHTML = `
-                                <li>
-                                    <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
-                                </li>
-                            `;
-                        }
-                        
-                        navContainer.innerHTML += linkHTML;
-                    });
-
-                    // Panggil lucide.createIcons() lagi setelah menambah HTML baru
+                            if (navLink.sub_links && navLink.sub_links.length > 0) {
+                                linkHTML = `
+                                    <li class="relative dropdown">
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime flex items-center">
+                                            ${navLink.label} <i data-lucide="chevron-down" class="w-4 h-4 ml-1"></i>
+                                        </a>
+                                        <div class="dropdown-menu absolute left-0 mt-2 w-48 bg-white rounded-md shadow-lg py-1 z-20">
+                                `;
+                                
+                                navLink.sub_links.forEach(subLinkItem => {
+                                    const subLink = subLinkItem.fields;
+                                    linkHTML += `<a href="${subLink.url}" class="block px-4 py-2 text-sm text-brand-dark hover:bg-gray-100">${subLink.label}</a>`;
+                                });
+                                linkHTML += `</div></li>`;
+                            } else {
+                                linkHTML = `
+                                    <li>
+                                        <a href="${navLink.url}" class="text-sm font-medium hover:text-brand-lime">${navLink.label}</a>
+                                    </li>
+                                `;
+                            }
+                            navContainer.innerHTML += linkHTML;
+                        });
+                    }
                     lucide.createIcons();
                 }
-
             } catch (error) {
                 console.error("Gagal memuat navigasi:", error);
             }
         }
 
-        // Panggil fungsi ini saat halaman dimuat
+        // Panggil fetch navigasi saat DOM dimuat
         document.addEventListener("DOMContentLoaded", fetchGlobalData);
     </script>
 </body>
